@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Tests\Odiseo\SyliusRbacPlugin\Unit\DependencyInjection;
 
 use Odiseo\SyliusRbacPlugin\DependencyInjection\OdiseoSyliusRbacExtension;
+use Odiseo\SyliusRbacPlugin\Permission\LiveComponentPermissionResolverInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 
 final class OdiseoSyliusRbacExtensionTest extends TestCase
@@ -175,6 +178,118 @@ final class OdiseoSyliusRbacExtensionTest extends TestCase
 
         self::assertContains('sylius_admin_order', $sections['sales_management']);
         self::assertContains('app_admin_dispatch', $sections['sales_management']);
+    }
+
+    public function testLiveComponentActionPermissionsDefaultToEmptyAndWireIntoTheResolver(): void
+    {
+        $container = $this->load();
+
+        self::assertSame([], $container->getParameter('odiseo_rbac.live_component_permissions'));
+        self::assertSame([], $container->getParameter('odiseo_rbac.live_component_action_permissions'));
+
+        $definition = $container->getDefinition('odiseo_rbac.permission.live_component_resolver');
+        self::assertSame(
+            [
+                '%odiseo_rbac.live_component_permissions%',
+                '%odiseo_rbac.live_component_action_permissions%',
+            ],
+            $definition->getArguments(),
+        );
+        self::assertSame(
+            'odiseo_rbac.permission.live_component_resolver',
+            (string) $container->getAlias(LiveComponentPermissionResolverInterface::class),
+        );
+    }
+
+    public function testLiveComponentActionPermissionsMergeByComponentAndActionWhilePreservingKeys(): void
+    {
+        $container = $this->load([
+            [
+                'live_component_action_permissions' => [
+                    'acme-plugin:widget-panel' => [
+                        'get' => 'acme.widget.index',
+                        'move-up' => 'acme.widget.reorder',
+                        'moveUp' => 'acme.widget.move_up',
+                    ],
+                ],
+            ],
+            [
+                'live_component_action_permissions' => [
+                    'acme-plugin:widget-panel' => [
+                        'move-up' => 'acme.widget.custom_reorder',
+                        'archiveItem' => 'acme.widget.archive',
+                    ],
+                    'acme-plugin:other-panel' => [
+                        'export' => 'acme.other.export',
+                    ],
+                ],
+            ],
+        ]);
+
+        self::assertSame(
+            [
+                'acme-plugin:widget-panel' => [
+                    'get' => 'acme.widget.index',
+                    'move-up' => 'acme.widget.custom_reorder',
+                    'moveUp' => 'acme.widget.move_up',
+                    'archiveItem' => 'acme.widget.archive',
+                ],
+                'acme-plugin:other-panel' => [
+                    'export' => 'acme.other.export',
+                ],
+            ],
+            $container->getParameter('odiseo_rbac.live_component_action_permissions'),
+        );
+    }
+
+    public function testActionOnlyLiveComponentsAreIncludedInMappedComponentsCoverage(): void
+    {
+        $container = $this->load([[
+            'live_component_permissions' => [
+                'app_admin:shared:form' => 'app.shared.update',
+            ],
+            'live_component_action_permissions' => [
+                'app_admin:shared:form' => ['delete' => 'app.shared.delete'],
+                'app_admin:action_only:panel' => ['archive' => 'app.panel.archive'],
+            ],
+        ]]);
+
+        /** @var list<string> $mapped */
+        $mapped = $container->getParameter('odiseo_rbac.mapped_live_components');
+
+        self::assertContains('app_admin:shared:form', $mapped);
+        self::assertContains('app_admin:action_only:panel', $mapped);
+        self::assertContains('sylius_admin:dashboard:channel_selector', $mapped);
+        self::assertContains(LiveComponentPermissionResolverInterface::TAXON_TREE_COMPONENT, $mapped);
+        self::assertCount(1, array_keys($mapped, 'app_admin:shared:form', true));
+    }
+
+    /** @param array<string, mixed> $actionPermissions */
+    #[DataProvider('invalidLiveComponentActionPermissions')]
+    public function testItRejectsInvalidLiveComponentActionPermissions(array $actionPermissions): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+
+        $this->load([[
+            'live_component_action_permissions' => $actionPermissions,
+        ]]);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function invalidLiveComponentActionPermissions(): iterable
+    {
+        yield 'empty component map' => [['app_admin:widget:panel' => []]];
+        yield 'reserved _batch action' => [['app_admin:widget:panel' => ['_batch' => 'app.widget.batch']]];
+        yield 'reserved _batch alongside valid action' => [['app_admin:widget:panel' => [
+            'get' => 'app.widget.index',
+            '_batch' => 'app.widget.batch',
+        ]]];
+        yield 'empty permission string' => [['app_admin:widget:panel' => ['archive' => '']]];
+        yield 'whitespace-only permission string' => [['app_admin:widget:panel' => ['archive' => '   ']]];
+        yield 'permission with surrounding whitespace' => [['app_admin:widget:panel' => ['archive' => ' app.widget.archive ']]];
+        yield 'null permission' => [['app_admin:widget:panel' => ['archive' => null]]];
+        yield 'integer permission' => [['app_admin:widget:panel' => ['archive' => 123]]];
+        yield 'boolean permission' => [['app_admin:widget:panel' => ['archive' => true]]];
     }
 
     /**

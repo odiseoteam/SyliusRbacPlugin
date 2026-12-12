@@ -50,14 +50,16 @@ final class OdiseoSyliusRbacExtension extends AbstractResourceExtension implemen
         $container->setParameter('odiseo_rbac.excluded_routes', $config['excluded_routes']);
         $container->setParameter('odiseo_rbac.entity_autocomplete_permissions', $config['entity_autocomplete_permissions']);
         $container->setParameter('odiseo_rbac.live_component_permissions', $config['live_component_permissions']);
+        $container->setParameter('odiseo_rbac.live_component_action_permissions', $config['live_component_action_permissions']);
         $container->setParameter('odiseo_rbac.live_component_excluded', $config['live_component_excluded']);
         $container->setParameter('odiseo_rbac.ungated_action_hookables', $config['ungated_action_hookables']);
         $container->setParameter('odiseo_rbac.hookable_permissions', $config['hookable_permissions']);
-        $container->setParameter('odiseo_rbac.mapped_live_components', [
+        $container->setParameter('odiseo_rbac.mapped_live_components', array_values(array_unique([
             ...array_keys($config['live_component_permissions']),
+            ...array_keys($config['live_component_action_permissions']),
             ...$config['live_component_excluded'],
             LiveComponentPermissionResolverInterface::TAXON_TREE_COMPONENT,
-        ]);
+        ])));
         $container->setParameter('odiseo_rbac.declared_permissions', self::asDeclarations($config['route_permissions']));
         $container->setParameter('odiseo_rbac.deny_unprotected_admin_routes', $config['deny_unprotected_admin_routes']);
         $container->setParameter('odiseo_rbac.subject_parents', $config['subject_parents']);
