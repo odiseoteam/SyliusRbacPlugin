@@ -99,6 +99,7 @@ services:
         class: Odiseo\SyliusRbacPlugin\Permission\LiveComponentPermissionResolver
         arguments:
             - '%odiseo_rbac.live_component_permissions%'
+            - '%odiseo_rbac.live_component_action_permissions%'
 
     Odiseo\SyliusRbacPlugin\Permission\LiveComponentPermissionResolverInterface: '@odiseo_rbac.permission.live_component_resolver'
 

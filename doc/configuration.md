@@ -30,6 +30,7 @@ bin/console debug:config odiseo_sylius_rbac
 | [`hookable_permissions`](#hookable_permissions) | map | Sylius' buttons and widgets | Hide a button or widget behind a permission |
 | [`ungated_action_hookables`](#ungated_action_hookables) | map | form and navigation controls | Buttons that deliberately carry no permission |
 | [`live_component_permissions`](#live_component_permissions) | map | Sylius' admin components | Which permission a live component checks |
+| [`live_component_action_permissions`](#live_component_action_permissions) | map | empty | Which permission specific live component actions check |
 | [`live_component_excluded`](#live_component_excluded) | list | the channel selector | Components that deliberately require nothing |
 | [`entity_autocomplete_permissions`](#entity_autocomplete_permissions) | map | four Sylius aliases | Which permission an autocomplete alias checks |
 | [`subject_parents`](#subject_parents) | map | five Sylius subjects | Nest a subject under another in the tree |
@@ -186,6 +187,48 @@ resource's `update`, the coupon generator, the shipment ship form, and the compo
 Mollie and PayPal plugins bundled with `sylius-standard`.
 
 </details>
+
+## `live_component_action_permissions`
+
+Maps individual actions of a live component to the permission each action requires, keyed by
+component name and exact, case-sensitive Live action name.
+
+```yaml
+odiseo_sylius_rbac:
+    live_component_action_permissions:
+        'app_admin:supplier:panel':
+            get: app.supplier.index
+            archive: app.supplier.update
+            delete: app.supplier.delete
+```
+
+Use `get` for the default Live action (re-rendering the component). Configuration merges by
+component and action key while preserving exact key names. Each component map must contain at
+least one action with a non-empty string permission identifier; empty component maps and the
+reserved `_batch` action key are rejected.
+
+Resolution order for a covered component:
+
+1. Exact action match in `live_component_action_permissions`
+2. Built-in `sylius_admin:taxon:tree` rule (`get` → `sylius.taxon.index`, other actions → `sylius.taxon.update`)
+3. Component-wide fallback in `live_component_permissions`
+4. Denied when nothing matches — an action-only component with no `live_component_permissions`
+   entry denies any action not listed here
+
+`live_component_permissions` retains Symfony's existing key normalization, which can turn dashes
+into underscores. For component names containing dashes, declare each action in the exact-key map
+above to avoid relying on a normalized fallback key.
+
+`live_component_excluded` always takes precedence: a component listed there skips permission
+checks even if it also appears in `live_component_action_permissions` or
+`live_component_permissions`.
+
+An action's response can include the re-rendered component. That request checks the invoked
+action's permission. A request to the default Live action checks the `get` permission.
+
+For `_batch` requests on covered components, every individual action permission in the batch is
+checked on the main request before the controller runs. Invalid, empty, or missing batch actions,
+as well as reserved action names `get` and `_batch` inside a batch, are denied.
 
 ## `live_component_excluded`
 

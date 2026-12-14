@@ -34,6 +34,10 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  */
 final readonly class AdminRouteAuthorizationListener implements EventSubscriberInterface
 {
+    private const LIVE_DEFAULT_ACTION = 'get';
+
+    private const LIVE_BATCH_ACTION = '_batch';
+
     /**
      * @param array<string, string> $routePermissions route name => permission identifier
      * @param list<string> $excludedRoutes routes that deliberately require no permission
@@ -139,16 +143,62 @@ final readonly class AdminRouteAuthorizationListener implements EventSubscriberI
             return;
         }
 
-        $action = $request->attributes->get('_live_action', 'get');
+        $action = $request->attributes->get('_live_action', self::LIVE_DEFAULT_ACTION);
 
-        $permission = is_string($component) && is_string($action)
-            ? $this->liveComponentResolver->resolve($component, $action)
-            : null;
+        if (!is_string($component) || !is_string($action)) {
+            throw new AccessDeniedException(sprintf(
+                'No permission could be resolved for live component "%s".',
+                is_string($component) ? $component : '(unknown)',
+            ));
+        }
+
+        if (self::LIVE_BATCH_ACTION === $action) {
+            // UX runs each action in a subrequest, so authorize the entire batch before dispatch.
+            foreach ($this->getBatchActionNames($component, $request->attributes->get('actions')) as $batchAction) {
+                $this->enforceLiveComponentAction($component, $batchAction);
+            }
+
+            return;
+        }
+
+        $this->enforceLiveComponentAction($component, $action);
+    }
+
+    /** @return non-empty-list<string> */
+    private function getBatchActionNames(string $component, mixed $actions): array
+    {
+        if (!is_array($actions) || [] === $actions || !array_is_list($actions)) {
+            throw new AccessDeniedException(sprintf(
+                'Invalid batch actions for live component "%s".',
+                $component,
+            ));
+        }
+
+        $names = [];
+
+        foreach ($actions as $entry) {
+            $name = is_array($entry) ? ($entry['name'] ?? null) : null;
+            if (!is_string($name) || '' === trim($name) || in_array($name, [self::LIVE_DEFAULT_ACTION, self::LIVE_BATCH_ACTION], true)) {
+                throw new AccessDeniedException(sprintf(
+                    'Invalid batch action name for live component "%s".',
+                    $component,
+                ));
+            }
+
+            $names[] = $name;
+        }
+
+        return $names;
+    }
+
+    private function enforceLiveComponentAction(string $component, string $action): void
+    {
+        $permission = $this->liveComponentResolver->resolve($component, $action);
 
         if (null === $permission) {
             throw new AccessDeniedException(sprintf(
                 'No permission could be resolved for live component "%s".',
-                is_string($component) ? $component : '(unknown)',
+                $component,
             ));
         }
 
@@ -156,7 +206,7 @@ final readonly class AdminRouteAuthorizationListener implements EventSubscriberI
             throw new AccessDeniedException(sprintf(
                 'Permission "%s" is required for live component "%s".',
                 $permission,
-                is_string($component) ? $component : '(unknown)',
+                $component,
             ));
         }
     }
