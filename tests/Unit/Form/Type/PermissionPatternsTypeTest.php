@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Odiseo\SyliusRbacPlugin\Unit\Form\Type;
 
 use Odiseo\SyliusRbacPlugin\Form\Type\PermissionPatternsType;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Form\Test\TypeTestCase;
 
 final class PermissionPatternsTypeTest extends TypeTestCase
@@ -45,9 +46,8 @@ final class PermissionPatternsTypeTest extends TypeTestCase
      * The value is produced by the editor, so anything malformed reaching here is a tampered
      * request. Storing a pattern nothing can match would grant nothing while looking like it
      * grants something, so it is dropped rather than kept.
-     *
-     * @dataProvider malformedPatterns
      */
+    #[DataProvider('malformedPatterns')]
     public function testItDropsAPatternNothingCouldEverMatch(string $malformed): void
     {
         $form = $this->factory->create(PermissionPatternsType::class);

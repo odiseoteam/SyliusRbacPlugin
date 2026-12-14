@@ -7,6 +7,7 @@ namespace Tests\Odiseo\SyliusRbacPlugin\Unit\Permission\Discovery;
 use Odiseo\SyliusRbacPlugin\Permission\Discovery\ResourceRoutePermissionDiscoverer;
 use Odiseo\SyliusRbacPlugin\Permission\Discovery\RoutePermissionResolver;
 use Odiseo\SyliusRbacPlugin\Permission\PermissionDefinition;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
@@ -106,9 +107,8 @@ final class ResourceRoutePermissionDiscovererTest extends TestCase
      * A route asking for a permission nobody can name is the exact hole this plugin closes, so
      * it is reported. It must not throw either: one odd third-party controller cannot be
      * allowed to stop the application from booting.
-     *
-     * @dataProvider unmappableRoutes
      */
+    #[DataProvider('unmappableRoutes')]
     public function testItReportsRoutesItCannotMapInsteadOfDroppingOrThrowing(string $controller, string $expected): void
     {
         $result = $this->discover(['some_route' => self::route($controller)]);
