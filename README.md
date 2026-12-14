@@ -7,7 +7,7 @@
     <a href="https://packagist.org/packages/odiseoteam/sylius-rbac-plugin"><img src="https://img.shields.io/packagist/v/odiseoteam/sylius-rbac-plugin.svg?style=flat-square" alt="Version" /></a>
     <a href="https://packagist.org/packages/odiseoteam/sylius-rbac-plugin"><img src="https://img.shields.io/packagist/dt/odiseoteam/sylius-rbac-plugin.svg?style=flat-square" alt="Downloads" /></a>
     <a href="https://github.com/odiseoteam/SyliusRbacPlugin/actions/workflows/build.yaml"><img src="https://img.shields.io/github/actions/workflow/status/odiseoteam/SyliusRbacPlugin/build.yaml?branch=master&style=flat-square" alt="Build status" /></a>
-    <img src="https://img.shields.io/badge/sylius-2.0%20%7C%202.1%20%7C%202.2-1abb9c?style=flat-square" alt="Sylius versions" />
+    <img src="https://img.shields.io/badge/sylius-2.2%20%7C%202.3-1abb9c?style=flat-square" alt="Sylius versions" />
     <img src="https://img.shields.io/packagist/dependency-v/odiseoteam/sylius-rbac-plugin/php?style=flat-square" alt="PHP version" />
     <a href="LICENSE"><img src="https://img.shields.io/packagist/l/odiseoteam/sylius-rbac-plugin.svg?style=flat-square" alt="License" /></a>
 </p>
@@ -125,11 +125,13 @@ A role stores the pattern as written, not the list of operations it matches toda
 
 | Plugin | Sylius          | PHP             | Symfony   | Database                     |
 | ------ | --------------- | --------------- | --------- | ---------------------------- |
-| `^3.0` | 2.0 · 2.1 · 2.2 | 8.2 · 8.3 · 8.4 | 6.4 · 7.x | MySQL · MariaDB · PostgreSQL |
+| `^3.0` | 2.2 · 2.3       | 8.2 · 8.3 · 8.4 | 6.4 · 7.x | MySQL · MariaDB · PostgreSQL |
 | `^2.0` | 1.12 · 2.0      | 8.0+            | 5.4 · 6.x | MySQL · MariaDB              |
 
 > [!NOTE]
 > The schema migrations ship for MySQL/MariaDB and PostgreSQL. On any other engine they skip, and Doctrine records them as executed even so, so write your own before upgrading a 2.x database, see [Upgrading to 3.0](UPGRADE-3.0.md).
+
+Sylius 2.0 and 2.1 can still install `^3.0`, but are no longer tested: every release of them has unpatched security advisories, so Composer refuses them by default.
 
 Only the latest minor is supported. Security fixes land on `master`.
 

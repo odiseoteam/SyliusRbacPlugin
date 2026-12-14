@@ -6,7 +6,12 @@ updates:
     interval: daily
     time: "10:00"
   open-pull-requests-limit: 10
+  # Widen "^6.4 || ^7.4" instead of replacing it, so a new major does not drop the ones supported.
+  versioning-strategy: widen
   ignore:
+  # Symfony majors are added by hand, together with the CI jobs that cover them.
+  - dependency-name: "symfony/*"
+    update-types: ["version-update:semver-major"]
   - dependency-name: vimeo/psalm
     versions:
     - 4.5.0
