@@ -4,11 +4,20 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.1.0] - 2026-12-14
 
 ### Added
 
+- `live_component_action_permissions` maps the actions of a live component to the permission each
+  one requires, so a role can re-render a component (`get`) without also running its write
+  actions. An exact action entry wins over the built-in `sylius_admin:taxon:tree` rule and over
+  `live_component_permissions`; see the configuration docs (#46).
 - CI covers Sylius 2.3.
+
+### Changed
+
+- A live component `_batch` request is authorized action by action on the main request, before
+  any of them runs: one action the role is not granted denies the whole batch (#46).
 
 ### Removed
 
@@ -155,7 +164,8 @@ Sylius 2.0 support.
 Releases before 3.0 are listed on the
 [releases page](https://github.com/odiseoteam/SyliusRbacPlugin/releases).
 
-[Unreleased]: https://github.com/odiseoteam/SyliusRbacPlugin/compare/v3.0.2...master
+[Unreleased]: https://github.com/odiseoteam/SyliusRbacPlugin/compare/v3.1.0...master
+[3.1.0]: https://github.com/odiseoteam/SyliusRbacPlugin/releases/tag/v3.1.0
 [3.0.2]: https://github.com/odiseoteam/SyliusRbacPlugin/releases/tag/v3.0.2
 [3.0.1]: https://github.com/odiseoteam/SyliusRbacPlugin/releases/tag/v3.0.1
 [3.0.0]: https://github.com/odiseoteam/SyliusRbacPlugin/releases/tag/v3.0.0
