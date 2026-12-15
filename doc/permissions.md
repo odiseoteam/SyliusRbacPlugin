@@ -85,7 +85,7 @@ four sources merged into one registry:
 |---|---|
 | Resource routes | Every admin route whose controller resolves to a resource action, via Sylius' own metadata |
 | API operations | Every `/api/v2/admin` operation, including sub-resources with no admin screen |
-| Declarations | `route_permissions` entries, for routes Sylius leaves uncovered, and for your own |
+| Declarations | `route_permissions` and standalone `declared_permissions` entries, for routes Sylius leaves uncovered and permissions with no route of their own |
 | Live components | Admin live components mapped to the permission their screen already checks |
 
 In practice: **install a plugin and its permissions show up in the tree, remove it and they're

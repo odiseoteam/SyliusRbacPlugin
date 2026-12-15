@@ -12,9 +12,8 @@ use Symfony\Component\Routing\RouterInterface;
 /**
  * Turns hand-written declarations into definitions.
  *
- * Feeds on two sources with the same shape: permissions declared in configuration — which is how
- * the routes Sylius leaves uncovered get names — and permissions declared with
- * `#[RbacPermission]` and collected at container build time.
+ * Feeds on declarations with the same shape, including route-backed `route_permissions`
+ * and standalone `declared_permissions`.
  *
  * A malformed identifier is reported rather than thrown, for the same reason the
  * route discoverer does it: a typo in one plugin's configuration must not stop the application
@@ -23,17 +22,19 @@ use Symfony\Component\Routing\RouterInterface;
  * A route-keyed declaration whose route no longer exists is dropped instead: the plugin it
  * belonged to was uninstalled, or Sylius renamed the route. Silently, because this is a routine
  * event, not a mistake -- `OrphanedRouteFinder` and `--strict` are where a rename that was never
- * followed up on gets caught. A `Class::method` source is never a route, so it is never checked
- * against the router.
+ * followed up on gets caught. Non-route sources (`Class::method` and `declared_permissions::...`)
+ * are never checked against the router.
  */
 final readonly class DeclaredPermissionDiscoverer implements PermissionDiscovererInterface
 {
+    public const STANDALONE_SOURCE_PREFIX = 'declared_permissions::';
+
     private const CLASS_METHOD_SEPARATOR = '::';
 
     /**
      * @param array<string, array{identifier: string, label?: string|null, group?: string|null}> $declarations
-     *        keyed by whatever declared it — a route name, or a `Class::method` — so the report
-     *        can say where a bad declaration came from
+     *        keyed by whatever declared it — a route name, `declared_permissions::{id}`, or a
+     *        `Class::method` — so the report can say where a bad declaration came from
      */
     public function __construct(
         private RouterInterface $router,
