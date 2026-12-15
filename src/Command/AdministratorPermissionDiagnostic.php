@@ -12,6 +12,7 @@ use Odiseo\SyliusRbacPlugin\Permission\LiveComponentPermissionResolverInterface;
 use Odiseo\SyliusRbacPlugin\Permission\PermissionIdentifier;
 use Odiseo\SyliusRbacPlugin\Permission\PermissionPattern;
 use Odiseo\SyliusRbacPlugin\Permission\RoutePermissionMapInterface;
+use Odiseo\SyliusRbacPlugin\Security\Api\ApiOperationPermissionResolverInterface;
 use Odiseo\SyliusRbacPlugin\Security\EffectivePermissionsProviderInterface;
 use Odiseo\SyliusRbacPlugin\Security\Scope\ScopeResolverInterface;
 use Odiseo\SyliusRbacPlugin\Security\Scope\UnrestrictedScopeResolver;
@@ -20,6 +21,7 @@ use Sylius\Resource\Doctrine\Persistence\RepositoryInterface;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouterInterface;
 
 /** @internal */
@@ -30,6 +32,7 @@ final readonly class AdministratorPermissionDiagnostic
     /**
      * @param RepositoryInterface<AdminUserInterface> $adminUserRepository
      * @param list<string> $excludedLiveComponents
+     * @param array<string, string> $declaredRoutePermissions
      */
     public function __construct(
         private RepositoryInterface $adminUserRepository,
@@ -39,6 +42,10 @@ final readonly class AdministratorPermissionDiagnostic
         private RoutePermissionMapInterface $routeMap,
         private RouterInterface $router,
         private array $excludedLiveComponents,
+        private ApiOperationPermissionResolverInterface $apiOperationResolver,
+        private array $declaredRoutePermissions,
+        private string $apiRoutePrefix,
+        private string $adminPathName,
     ) {
     }
 
@@ -199,7 +206,8 @@ final readonly class AdministratorPermissionDiagnostic
         AdministrationRoleAwareInterface $administrator,
         string $route,
     ): int {
-        if (null === $this->router->getRouteCollection()->get($route)) {
+        $definition = $this->router->getRouteCollection()->get($route);
+        if (null === $definition) {
             $io->error(sprintf('Route "%s" does not exist.', OutputFormatter::escape($route)));
 
             return Command::FAILURE;
@@ -228,7 +236,7 @@ final readonly class AdministratorPermissionDiagnostic
             return Command::SUCCESS;
         }
 
-        $permission = $this->routeMap->permissionFor($route);
+        $permission = $this->resolveRoutePermission($route, $definition);
 
         if (null === $permission) {
             $io->text('Resolved permission: none (unmapped route)');
@@ -238,6 +246,24 @@ final readonly class AdministratorPermissionDiagnostic
         }
 
         return $this->evaluatePermissionString($io, $administrator, $permission);
+    }
+
+    private function resolveRoutePermission(string $name, Route $route): ?string
+    {
+        if (!str_starts_with($route->getPath(), rtrim($this->apiRoutePrefix, '/') . '/' . $this->adminPathName . '/')) {
+            return $this->routeMap->permissionFor($name);
+        }
+
+        if (isset($this->declaredRoutePermissions[$name])) {
+            return $this->declaredRoutePermissions[$name];
+        }
+
+        $resourceClass = $route->getDefault('_api_resource_class');
+        $operationName = $route->getDefault('_api_operation_name');
+
+        return is_string($resourceClass) && is_string($operationName)
+            ? $this->apiOperationResolver->resolve($resourceClass, $operationName)
+            : null;
     }
 
     private function diagnoseAdministratorComponent(

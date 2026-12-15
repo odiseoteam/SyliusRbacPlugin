@@ -20,6 +20,7 @@ use Odiseo\SyliusRbacPlugin\Permission\PermissionPattern;
 use Odiseo\SyliusRbacPlugin\Permission\PermissionRegistry;
 use Odiseo\SyliusRbacPlugin\Permission\RoutePermissionMapInterface;
 use Odiseo\SyliusRbacPlugin\Repository\AdministrationRoleRepositoryInterface;
+use Odiseo\SyliusRbacPlugin\Security\Api\ApiOperationPermissionResolverInterface;
 use Odiseo\SyliusRbacPlugin\Security\EffectivePermissionsProvider;
 use Odiseo\SyliusRbacPlugin\Security\Scope\ScopeResolverInterface;
 use Odiseo\SyliusRbacPlugin\Security\Scope\UnrestrictedScopeResolver;
@@ -190,6 +191,43 @@ final class AdministratorPermissionDiagnosticTest extends TestCase
         self::assertSame(Command::SUCCESS, $tester->getStatusCode());
         self::assertStringContainsString('Resolved permission: sylius.product.update', $output);
         self::assertStringContainsString('RBAC decision: granted.', $output);
+    }
+
+    #[DataProvider('apiRouteCases')]
+    public function testItUsesAdminApiPermissionResolution(string $path, ?string $declaration, bool $excluded, string $expected): void
+    {
+        $route = 'app_api_products';
+        $resource = \stdClass::class;
+        $operation = 'app_api_products_get';
+        $resolver = $this->createMock(ApiOperationPermissionResolverInterface::class);
+        $resolver->expects('sylius.product.index' === $expected ? self::once() : self::never())
+            ->method('resolve')
+            ->with($resource, $operation)
+            ->willReturn('sylius.product.index');
+
+        $tester = $this->runCommand(
+            ['--administrator' => 'alice', 'route' => $route],
+            declaredPermissions: null === $declaration ? [] : [$route => $declaration],
+            excludedRoutes: $excluded ? [$route] : [],
+            administratorsByUsername: ['alice' => $this->createAdministrator([$this->createRole('catalog', ['sylius.product.*'])])],
+            extraRoutes: [$route => new Route($path, ['_api_resource_class' => $resource, '_api_operation_name' => $operation])],
+            apiOperationResolver: $resolver,
+        );
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+        self::assertStringContainsString('Resolved permission: ' . $expected, $tester->getDisplay());
+        if (str_starts_with($expected, 'sylius.')) {
+            self::assertStringContainsString('sylius.product.* (wildcard)', $tester->getDisplay());
+        }
+    }
+
+    /** @return iterable<string, array{string, ?string, bool, string}> */
+    public static function apiRouteCases(): iterable
+    {
+        yield 'derived admin permission' => ['/service/backoffice/products', null, false, 'sylius.product.index'];
+        yield 'explicit declaration wins' => ['/service/backoffice/products', 'sylius.product.show', false, 'sylius.product.show'];
+        yield 'exclusion wins' => ['/service/backoffice/products', 'sylius.product.show', true, 'none (excluded route)'];
+        yield 'shop API is outside the scope' => ['/service/shop/products', null, false, 'none (unmapped route)'];
     }
 
     public function testItHandlesExcludedUnmappedAndSharedRoutesWithoutFalselyReportingGranted(): void
@@ -383,6 +421,7 @@ final class AdministratorPermissionDiagnosticTest extends TestCase
      * @param array<string, AdministrationRoleAwareInterface> $administratorsByUsername
      * @param array<string, AdministrationRoleAwareInterface> $administratorsByEmail
      * @param list<string> $excludedLiveComponents
+     * @param array<string, Route> $extraRoutes
      */
     private function runCommand(
         array $input = [],
@@ -394,6 +433,8 @@ final class AdministratorPermissionDiagnosticTest extends TestCase
         ?LiveComponentPermissionResolverInterface $liveComponentResolver = null,
         ?ScopeResolverInterface $scopeResolver = null,
         array $excludedLiveComponents = [],
+        array $extraRoutes = [],
+        ?ApiOperationPermissionResolverInterface $apiOperationResolver = null,
     ): CommandTester {
         $discoverer = $this->createStub(PermissionDiscovererInterface::class);
         $discoverer->method('discover')->willReturn(new DiscoveredPermissions([], []));
@@ -402,6 +443,10 @@ final class AdministratorPermissionDiagnosticTest extends TestCase
 
         foreach ($existingRoutes as $name) {
             $collection->add($name, new Route('/fake'));
+        }
+
+        foreach ($extraRoutes as $name => $route) {
+            $collection->add($name, $route);
         }
 
         $router = $this->createMock(RouterInterface::class);
@@ -452,6 +497,10 @@ final class AdministratorPermissionDiagnosticTest extends TestCase
             $routeMap,
             $router,
             $excludedLiveComponents,
+            $apiOperationResolver ?? $this->createStub(ApiOperationPermissionResolverInterface::class),
+            $declaredPermissions,
+            '/service',
+            'backoffice',
         ));
         $tester = new CommandTester($command);
         $tester->execute($input);

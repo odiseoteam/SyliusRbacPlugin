@@ -88,6 +88,10 @@ services:
             - '@odiseo_rbac.permission.route_map'
             - '@router'
             - '%odiseo_rbac.live_component_excluded%'
+            - '@odiseo_rbac.security.api.permission_resolver'
+            - '%odiseo_rbac.route_identifiers%'
+            - '%sylius.security.api_route%'
+            - '%sylius_admin.path_name%'
 
     odiseo_rbac.command.grant_access:
         class: Odiseo\SyliusRbacPlugin\Command\GrantAccessCommand
