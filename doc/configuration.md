@@ -230,6 +230,11 @@ For `_batch` requests on covered components, every individual action permission 
 checked on the main request before the controller runs. Invalid, empty, or missing batch actions,
 as well as reserved action names `get` and `_batch` inside a batch, are denied.
 
+Run [`odiseo:rbac:debug --strict`](console.md#the-coverage-check) to validate declared entries.
+The command checks action names against `#[LiveAction]` metadata when the admin component is
+registered and its class can be inspected. It accepts `get` as the default action. It checks every
+declared permission identifier against the registry. Omitted actions are allowed.
+
 ## `live_component_excluded`
 
 The live-component counterpart to `excluded_routes`.

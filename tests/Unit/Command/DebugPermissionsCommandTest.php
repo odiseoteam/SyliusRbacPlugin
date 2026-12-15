@@ -7,6 +7,7 @@ namespace Tests\Odiseo\SyliusRbacPlugin\Unit\Command;
 use Odiseo\SyliusRbacPlugin\Command\DebugPermissionsCommand;
 use Odiseo\SyliusRbacPlugin\Entity\AdministrationRoleInterface;
 use Odiseo\SyliusRbacPlugin\Permission\Discovery\DiscoveredPermissions;
+use Odiseo\SyliusRbacPlugin\Permission\Discovery\InvalidLiveComponentActionPermissionFinder;
 use Odiseo\SyliusRbacPlugin\Permission\Discovery\OrphanedRolePermissionFinder;
 use Odiseo\SyliusRbacPlugin\Permission\Discovery\OrphanedRouteFinder;
 use Odiseo\SyliusRbacPlugin\Permission\Discovery\PermissionDiscovererInterface;
@@ -251,6 +252,43 @@ final class DebugPermissionsCommandTest extends TestCase
         self::assertSame(Command::FAILURE, $tester->getStatusCode());
     }
 
+    public function testItReportsInvalidLiveComponentActionPermissionsWithoutFailingPlainListing(): void
+    {
+        $tester = $this->runCommand(
+            [new PermissionDefinition(PermissionIdentifier::fromString('sylius.taxon.update'))],
+            [],
+            liveComponentActions: ['sylius_admin:taxon:tree' => ['moveUp']],
+            liveComponentActionPermissions: [
+                'sylius_admin:taxon:tree' => [
+                    'moveup' => 'sylius.taxon.update',
+                    'moveUp' => 'sylius.taxon.missing',
+                ],
+            ],
+        );
+
+        $output = $tester->getDisplay();
+
+        self::assertStringContainsString('Invalid live_component_action_permissions declarations', $output);
+        self::assertStringContainsString('sylius_admin:taxon:tree', $output);
+        self::assertStringContainsString('moveup', $output);
+        self::assertStringContainsString('sylius.taxon.missing', $output);
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+    }
+
+    public function testStrictFailsOnInvalidLiveComponentActionPermissions(): void
+    {
+        $tester = $this->runCommand(
+            [new PermissionDefinition(PermissionIdentifier::fromString('sylius.taxon.update'))],
+            ['--strict' => true],
+            liveComponentActions: ['sylius_admin:taxon:tree' => ['moveUp']],
+            liveComponentActionPermissions: [
+                'sylius_admin:taxon:tree' => ['moveup' => 'sylius.taxon.update'],
+            ],
+        );
+
+        self::assertSame(Command::FAILURE, $tester->getStatusCode());
+    }
+
     /**
      * @param list<PermissionDefinition> $definitions
      * @param array<string, mixed> $input
@@ -259,6 +297,8 @@ final class DebugPermissionsCommandTest extends TestCase
      * @param list<string> $excludedRoutes
      * @param list<AdministrationRoleInterface> $roles
      * @param list<string> $existingRoutes route names the router knows about, besides the keys of $unprotectedRoutes
+     * @param array<string, list<string>> $liveComponentActions
+     * @param array<string, array<string, string>> $liveComponentActionPermissions
      */
     private function runCommand(
         array $definitions,
@@ -268,6 +308,8 @@ final class DebugPermissionsCommandTest extends TestCase
         array $excludedRoutes = [],
         array $roles = [],
         array $existingRoutes = [],
+        array $liveComponentActions = [],
+        array $liveComponentActionPermissions = [],
     ): CommandTester {
         $discoverer = new class(new DiscoveredPermissions($definitions, $unprotectedRoutes)) implements PermissionDiscovererInterface {
             public function __construct(private readonly DiscoveredPermissions $result)
@@ -309,6 +351,7 @@ final class DebugPermissionsCommandTest extends TestCase
             $router,
             $declaredPermissions,
             $excludedRoutes,
+            new InvalidLiveComponentActionPermissionFinder($liveComponentActions, $liveComponentActionPermissions),
         ));
         $tester->execute($input);
 
