@@ -6,6 +6,8 @@ namespace Tests\Odiseo\SyliusRbacPlugin\Unit\Permission\Discovery;
 
 use Odiseo\SyliusRbacPlugin\Permission\Discovery\DeclaredPermissionDiscoverer;
 use Odiseo\SyliusRbacPlugin\Permission\Discovery\DiscoveredPermissions;
+use Odiseo\SyliusRbacPlugin\Permission\PermissionIdentifier;
+use Odiseo\SyliusRbacPlugin\Permission\PermissionRegistry;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
@@ -92,6 +94,57 @@ final class DeclaredPermissionDiscovererTest extends TestCase
         ]);
 
         self::assertCount(1, $result->definitions);
+    }
+
+    public function testAStandaloneDeclaredPermissionIsNeverTreatedAsAnOrphanedRoute(): void
+    {
+        $result = $this->discover([
+            DeclaredPermissionDiscoverer::STANDALONE_SOURCE_PREFIX . 'app.widget.archive' => [
+                'identifier' => 'app.widget.archive',
+                'label' => 'app.ui.widget_archive',
+                'group' => 'catalog',
+            ],
+        ]);
+
+        self::assertCount(1, $result->definitions);
+        self::assertSame('app.widget.archive', $result->definitions[0]->identifier->toString());
+        self::assertSame('app.ui.widget_archive', $result->definitions[0]->label);
+        self::assertSame('catalog', $result->definitions[0]->group);
+        self::assertSame([], $result->unprotectedRoutes);
+    }
+
+    public function testAMalformedStandaloneDeclarationIsReportedAgainstItsStandaloneSource(): void
+    {
+        $source = DeclaredPermissionDiscoverer::STANDALONE_SOURCE_PREFIX . 'broken-id';
+
+        $result = $this->discover([
+            $source => ['identifier' => 'broken-id'],
+        ]);
+
+        self::assertSame([], $result->definitions);
+        self::assertArrayHasKey($source, $result->unprotectedRoutes);
+    }
+
+    public function testStandaloneMetadataOverridesNonNullRouteMetadataAndPreservesNullFields(): void
+    {
+        $result = $this->discover([
+            'app_admin_widget_index' => [
+                'identifier' => 'app.widget.index',
+                'label' => 'app.ui.route_label',
+                'group' => 'catalog',
+            ],
+            DeclaredPermissionDiscoverer::STANDALONE_SOURCE_PREFIX . 'app.widget.index' => [
+                'identifier' => 'app.widget.index',
+                'label' => 'app.ui.standalone_label',
+                'group' => null,
+            ],
+        ], ['app_admin_widget_index']);
+
+        $registry = new PermissionRegistry($result->definitions);
+        $definition = $registry->get(PermissionIdentifier::fromString('app.widget.index'));
+
+        self::assertSame('app.ui.standalone_label', $definition->label);
+        self::assertSame('catalog', $definition->group);
     }
 
     /** @param array<string, array{identifier: string, label?: string|null, group?: string|null}> $declarations */

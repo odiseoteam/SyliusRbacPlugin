@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Odiseo\SyliusRbacPlugin\DependencyInjection;
 
 use Composer\InstalledVersions;
+use Odiseo\SyliusRbacPlugin\Permission\Discovery\DeclaredPermissionDiscoverer;
 use Odiseo\SyliusRbacPlugin\Permission\EntityAutocompletePermissionResolverInterface;
 use Odiseo\SyliusRbacPlugin\Permission\LiveComponentPermissionResolverInterface;
 use Sylius\Bundle\CoreBundle\DependencyInjection\PrependDoctrineMigrationsTrait;
@@ -60,7 +61,10 @@ final class OdiseoSyliusRbacExtension extends AbstractResourceExtension implemen
             ...$config['live_component_excluded'],
             LiveComponentPermissionResolverInterface::TAXON_TREE_COMPONENT,
         ])));
-        $container->setParameter('odiseo_rbac.declared_permissions', self::asDeclarations($config['route_permissions']));
+        $container->setParameter(
+            'odiseo_rbac.declared_permissions',
+            self::asDeclarations($config['route_permissions'], $config['declared_permissions']),
+        );
         $container->setParameter('odiseo_rbac.deny_unprotected_admin_routes', $config['deny_unprotected_admin_routes']);
         $container->setParameter('odiseo_rbac.subject_parents', $config['subject_parents']);
         $container->setParameter('odiseo_rbac.folded_api_subjects', $config['folded_api_subjects']);
@@ -120,16 +124,25 @@ final class OdiseoSyliusRbacExtension extends AbstractResourceExtension implemen
 
     /**
      * @param array<string, array{permission: string, label: string|null, group: string|null}> $routePermissions
+     * @param array<string, array{label: string|null, group: string|null}> $declaredPermissions
      *
      * @return array<string, array{identifier: string, label: string|null, group: string|null}>
      */
-    private static function asDeclarations(array $routePermissions): array
+    private static function asDeclarations(array $routePermissions, array $declaredPermissions = []): array
     {
         $declarations = [];
 
         foreach ($routePermissions as $route => $permission) {
             $declarations[$route] = [
                 'identifier' => $permission['permission'],
+                'label' => $permission['label'],
+                'group' => $permission['group'],
+            ];
+        }
+
+        foreach ($declaredPermissions as $identifier => $permission) {
+            $declarations[DeclaredPermissionDiscoverer::STANDALONE_SOURCE_PREFIX . $identifier] = [
+                'identifier' => (string) $identifier,
                 'label' => $permission['label'],
                 'group' => $permission['group'],
             ];

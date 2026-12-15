@@ -5,11 +5,17 @@ declare(strict_types=1);
 namespace Tests\Odiseo\SyliusRbacPlugin\Unit\DependencyInjection;
 
 use Odiseo\SyliusRbacPlugin\DependencyInjection\OdiseoSyliusRbacExtension;
+use Odiseo\SyliusRbacPlugin\Permission\Discovery\DeclaredPermissionDiscoverer;
+use Odiseo\SyliusRbacPlugin\Permission\LiveComponentPermissionResolver;
 use Odiseo\SyliusRbacPlugin\Permission\LiveComponentPermissionResolverInterface;
+use Odiseo\SyliusRbacPlugin\Permission\PermissionIdentifier;
+use Odiseo\SyliusRbacPlugin\Permission\PermissionRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\Routing\RouteCollection;
+use Symfony\Component\Routing\RouterInterface;
 
 final class OdiseoSyliusRbacExtensionTest extends TestCase
 {
@@ -72,6 +78,118 @@ final class OdiseoSyliusRbacExtensionTest extends TestCase
             ['some_admin_route' => ['identifier' => 'sylius.thing.view', 'label' => null, 'group' => 'administration']],
             $container->getParameter('odiseo_rbac.declared_permissions'),
         );
+    }
+
+    public function testStandaloneDeclaredPermissionsAreIncludedWithoutAffectingRoutes(): void
+    {
+        $container = $this->load([
+            [
+                'route_permissions' => [
+                    'some_admin_route' => [
+                        'permission' => 'app.widget.index',
+                        'label' => 'app.ui.route_label',
+                        'group' => 'catalog',
+                    ],
+                ],
+                'declared_permissions' => [
+                    'app.widget.archive' => [
+                        'label' => 'app.ui.widget_archive',
+                        'group' => 'catalog',
+                    ],
+                    'app.widget.export' => null,
+                    'app.widget.index' => [
+                        'label' => 'app.ui.override_label',
+                    ],
+                ],
+            ],
+            [
+                'declared_permissions' => [
+                    'app.widget.export' => [
+                        'group' => 'sales',
+                    ],
+                ],
+            ],
+        ]);
+
+        self::assertSame(
+            [
+                'some_admin_route' => [
+                    'identifier' => 'app.widget.index',
+                    'label' => 'app.ui.route_label',
+                    'group' => 'catalog',
+                ],
+                'declared_permissions::app.widget.archive' => [
+                    'identifier' => 'app.widget.archive',
+                    'label' => 'app.ui.widget_archive',
+                    'group' => 'catalog',
+                ],
+                'declared_permissions::app.widget.export' => [
+                    'identifier' => 'app.widget.export',
+                    'label' => null,
+                    'group' => 'sales',
+                ],
+                'declared_permissions::app.widget.index' => [
+                    'identifier' => 'app.widget.index',
+                    'label' => 'app.ui.override_label',
+                    'group' => null,
+                ],
+            ],
+            $container->getParameter('odiseo_rbac.declared_permissions'),
+        );
+        self::assertSame(
+            ['some_admin_route' => 'app.widget.index'],
+            $container->getParameter('odiseo_rbac.route_identifiers'),
+        );
+        self::assertSame(
+            ['some_admin_route', 'sylius_admin_entity_autocomplete', 'sylius_admin_live_component'],
+            $container->getParameter('odiseo_rbac.handled_routes'),
+        );
+    }
+
+    public function testItRejectsNonStringStandalonePermissionMetadata(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+
+        $this->load([['declared_permissions' => ['app.widget.export' => ['label' => 42]]]]);
+    }
+
+    public function testStandaloneDeclaredPermissionIsAvailableInRegistryAndUsableByLiveMappings(): void
+    {
+        $container = $this->load([[
+            'declared_permissions' => [
+                'app.widget.archive' => [
+                    'label' => 'app.ui.widget_archive',
+                    'group' => 'catalog',
+                ],
+            ],
+            'live_component_action_permissions' => [
+                'app_admin:widget:panel' => [
+                    'archive' => 'app.widget.archive',
+                ],
+            ],
+        ]]);
+
+        $router = $this->createMock(RouterInterface::class);
+        $router->method('getRouteCollection')->willReturn(new RouteCollection());
+
+        /** @var array<string, array{identifier: string, label?: string|null, group?: string|null}> $declarations */
+        $declarations = $container->getParameter('odiseo_rbac.declared_permissions');
+        $registry = new PermissionRegistry((new DeclaredPermissionDiscoverer($router, $declarations))->discover()->definitions);
+
+        /** @var array<string, string> $componentPermissions */
+        $componentPermissions = $container->getParameter('odiseo_rbac.live_component_permissions');
+        /** @var array<string, array<string, string>> $actionPermissions */
+        $actionPermissions = $container->getParameter('odiseo_rbac.live_component_action_permissions');
+        $resolver = new LiveComponentPermissionResolver($componentPermissions, $actionPermissions);
+
+        $resolved = $resolver->resolve('app_admin:widget:panel', 'archive');
+
+        self::assertSame('app.widget.archive', $resolved);
+
+        $identifier = PermissionIdentifier::fromString($resolved);
+        self::assertTrue($registry->has($identifier));
+        self::assertSame('app.ui.widget_archive', $registry->get($identifier)->label);
+        self::assertSame('catalog', $registry->get($identifier)->group);
     }
 
     /**

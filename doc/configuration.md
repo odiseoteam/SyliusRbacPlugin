@@ -25,6 +25,7 @@ bin/console debug:config odiseo_sylius_rbac
 | Key | Type | Default | What it is for |
 |---|---|---|---|
 | [`route_permissions`](#route_permissions) | map | the routes Sylius leaves uncovered | Say which permission a route requires |
+| [`declared_permissions`](#declared_permissions) | map | empty | Declare standalone permissions without a route |
 | [`excluded_routes`](#excluded_routes) | list | login, logout, password reset, dashboard | Routes that deliberately require nothing |
 | [`deny_unprotected_admin_routes`](#deny_unprotected_admin_routes) | bool | `true` | Deny anything no permission covers |
 | [`hookable_permissions`](#hookable_permissions) | map | Sylius' buttons and widgets | Hide a button or widget behind a permission |
@@ -81,6 +82,38 @@ endpoints whose operation cannot be derived from the URI. Read them, with the re
 in [`config/app/route_permissions.yaml`](../config/app/route_permissions.yaml).
 
 </details>
+
+## `declared_permissions`
+
+Declares standalone permissions that do not belong to a route — for example permissions used by
+[`live_component_permissions`](#live_component_permissions),
+[`live_component_action_permissions`](#live_component_action_permissions),
+[`hookable_permissions`](#hookable_permissions), or custom authorization checks — keyed by
+permission identifier.
+
+```yaml
+odiseo_sylius_rbac:
+    declared_permissions:
+        app.widget.archive:
+            label: app.ui.permission.widget_archive   # translation key, optional
+            group: catalog                            # tree heading, optional
+        app.widget.export: ~                          # optional metadata may be omitted
+```
+
+| Field | Required | Notes |
+|---|---|---|
+| key | yes | `{package}.{subject}.{operation}` |
+| `label` | no | Translation key shown in the tree; a machine-made name is used otherwise |
+| `group` | no | Which tree heading to file it under; presentation only |
+
+When a `declared_permissions` entry uses the same identifier as a route-discovered permission or a
+`route_permissions` entry, the registry merges them in order (route discovery, then
+`route_permissions`, then `declared_permissions`): any non-null `label` or `group` in
+`declared_permissions` overrides the route metadata, while omitted (`null`) fields preserve the
+existing route metadata.
+
+Each standalone entry keeps its permission registered even when a route with the same permission
+is removed. Use `route_permissions` to attach metadata whose lifetime follows a route.
 
 ## `excluded_routes`
 
