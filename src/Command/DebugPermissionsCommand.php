@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Odiseo\SyliusRbacPlugin\Command;
 
 use Odiseo\SyliusRbacPlugin\Entity\AdministrationRoleInterface;
+use Odiseo\SyliusRbacPlugin\Permission\Discovery\InvalidLiveComponentActionPermissionFinder;
 use Odiseo\SyliusRbacPlugin\Permission\Discovery\OrphanedRolePermissionFinder;
 use Odiseo\SyliusRbacPlugin\Permission\Discovery\OrphanedRouteFinder;
 use Odiseo\SyliusRbacPlugin\Permission\Discovery\PermissionDiscovererInterface;
 use Odiseo\SyliusRbacPlugin\Permission\Exception\InvalidPermissionSyntaxException;
 use Odiseo\SyliusRbacPlugin\Permission\PermissionIdentifier;
 use Odiseo\SyliusRbacPlugin\Permission\PermissionRegistry;
+use Odiseo\SyliusRbacPlugin\Permission\PermissionRegistryInterface;
 use Odiseo\SyliusRbacPlugin\Permission\RoutePermissionMapInterface;
 use Odiseo\SyliusRbacPlugin\Repository\AdministrationRoleRepositoryInterface;
 use Odiseo\SyliusRbacPlugin\Security\EffectivePermissions;
@@ -51,6 +53,7 @@ final class DebugPermissionsCommand extends Command
         private readonly RouterInterface $router,
         private readonly array $declaredPermissions = [],
         private readonly array $excludedRoutes = [],
+        private readonly InvalidLiveComponentActionPermissionFinder $invalidLiveComponentActionPermissionFinder = new InvalidLiveComponentActionPermissionFinder(),
     ) {
         parent::__construct();
     }
@@ -60,7 +63,7 @@ final class DebugPermissionsCommand extends Command
         $this
             ->addArgument('route', InputArgument::OPTIONAL, 'Show only this route: the permission it requires and which roles grant it')
             ->addOption('subject', null, InputOption::VALUE_REQUIRED, 'Only show permissions whose "{package}.{subject}" starts with this')
-            ->addOption('strict', null, InputOption::VALUE_NONE, 'Exit with a failure if any admin route is left unchecked or any declaration is orphaned, so this can be run in CI')
+            ->addOption('strict', null, InputOption::VALUE_NONE, 'Exit with a failure if any admin route is left unchecked or any declaration is orphaned or invalid, so this can be run in CI')
         ;
     }
 
@@ -114,14 +117,16 @@ final class DebugPermissionsCommand extends Command
         $this->reportUnprotectedRoutes($io, $discovered->unprotectedRoutes);
         $orphaned = $this->reportOrphanedDeclarations($io);
         $orphanedRolePermissions = $this->reportOrphanedRolePermissions($io);
+        $invalidLiveComponentActionPermissions = $this->reportInvalidLiveComponentActionPermissions($io, $registry);
 
         /**
          * Plain listing always succeeds: this is an inspection tool and scripts that pipe it
          * should not start failing. `--strict` is the opt-in for CI, and exists so a project can
-         * guard itself against a route nobody protected, a declaration nobody cleaned up, or a
-         * role still holding a permission that was renamed or dropped out from under it.
+         * guard itself against a route nobody protected, a declaration nobody cleaned up, an
+         * invalid live component action mapping, or a role still holding a permission that was
+         * renamed or dropped out from under it.
          */
-        if ($strict && ([] !== $discovered->unprotectedRoutes || [] !== $orphaned || [] !== $orphanedRolePermissions)) {
+        if ($strict && ([] !== $discovered->unprotectedRoutes || [] !== $orphaned || [] !== $orphanedRolePermissions || [] !== $invalidLiveComponentActionPermissions)) {
             return Command::FAILURE;
         }
 
@@ -205,6 +210,31 @@ final class DebugPermissionsCommand extends Command
         ));
 
         return array_keys($stale);
+    }
+
+    /** @return list<array{component: string, action: string, permission: string, reason: string}> */
+    private function reportInvalidLiveComponentActionPermissions(SymfonyStyle $io, PermissionRegistryInterface $registry): array
+    {
+        $issues = $this->invalidLiveComponentActionPermissionFinder->find($registry);
+
+        if ([] === $issues) {
+            return [];
+        }
+
+        $io->section('Invalid live_component_action_permissions declarations');
+        $io->table(
+            ['Component', 'Action', 'Permission', 'Why'],
+            array_map(
+                static fn (array $issue): array => [$issue['component'], $issue['action'], $issue['permission'], $issue['reason']],
+                $issues,
+            ),
+        );
+        $io->warning(sprintf(
+            '%d live_component_action_permissions declaration(s) are invalid. Fix the action typo or permission identifier under "odiseo_sylius_rbac.live_component_action_permissions".',
+            count($issues),
+        ));
+
+        return $issues;
     }
 
     private function describeRoute(SymfonyStyle $io, string $route): int

@@ -118,8 +118,10 @@ would look like an invitation to declare a permission for a route that isn't eve
 bin/console odiseo:rbac:debug --strict
 ```
 
-This exits non-zero if an admin route is left unchecked, or a declaration is orphaned. Good for
-CI, and worth running after upgrading Sylius or installing a plugin.
+This exits non-zero if an admin route is left unchecked, a declaration is orphaned, or a
+`live_component_action_permissions` entry names an unknown action on a known admin live component
+or a permission absent from the registry. Good for CI, and worth running after upgrading Sylius or
+installing a plugin.
 
 ### Finding orphans
 

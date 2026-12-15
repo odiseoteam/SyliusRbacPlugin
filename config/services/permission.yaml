@@ -62,6 +62,12 @@ services:
             - '@odiseo_rbac.permission.registry'
             - '@odiseo_rbac.repository.administration_role'
 
+    odiseo_rbac.permission.invalid_live_component_action_permission_finder:
+        class: Odiseo\SyliusRbacPlugin\Permission\Discovery\InvalidLiveComponentActionPermissionFinder
+        arguments:
+            - '%odiseo_rbac.live_component_actions%'
+            - '%odiseo_rbac.live_component_action_permissions%'
+
     odiseo_rbac.command.debug_permissions:
         class: Odiseo\SyliusRbacPlugin\Command\DebugPermissionsCommand
         arguments:
@@ -73,6 +79,7 @@ services:
             - '@router'
             - '%odiseo_rbac.route_identifiers%'
             - '%odiseo_rbac.excluded_routes%'
+            - '@odiseo_rbac.permission.invalid_live_component_action_permission_finder'
         tags:
             - { name: console.command }
 
