@@ -38,6 +38,8 @@ use Symfony\Component\Routing\RouterInterface;
 )]
 final class DebugPermissionsCommand extends Command
 {
+    private ?AdministratorPermissionDiagnostic $administratorDiagnostic = null;
+
     /**
      * @param array<string, string> $declaredPermissions route name => permission identifier
      * @param list<string> $excludedRoutes
@@ -55,9 +57,18 @@ final class DebugPermissionsCommand extends Command
         parent::__construct();
     }
 
+    public function setAdministratorDiagnostic(AdministratorPermissionDiagnostic $diagnostic): void
+    {
+        $this->administratorDiagnostic = $diagnostic;
+    }
+
     protected function configure(): void
     {
         $this
+            ->addOption('administrator', null, InputOption::VALUE_REQUIRED, 'Inspect RBAC permissions for this administrator (username or email)')
+            ->addOption('permission', null, InputOption::VALUE_REQUIRED, 'Check a specific permission identifier for --administrator')
+            ->addOption('component', null, InputOption::VALUE_REQUIRED, 'Check a specific live component name for --administrator')
+            ->addOption('action', null, InputOption::VALUE_REQUIRED, 'Live component action name to use with --component (default: get)')
             ->addArgument('route', InputArgument::OPTIONAL, 'Show only this route: the permission it requires and which roles grant it')
             ->addOption('subject', null, InputOption::VALUE_REQUIRED, 'Only show permissions whose "{package}.{subject}" starts with this')
             ->addOption('strict', null, InputOption::VALUE_NONE, 'Exit with a failure if any admin route is left unchecked or any declaration is orphaned, so this can be run in CI')
@@ -70,6 +81,38 @@ final class DebugPermissionsCommand extends Command
 
         /** @var string|null $route */
         $route = $input->getArgument('route');
+        /** @var string|null $administratorOption */
+        $administratorOption = $input->getOption('administrator');
+        /** @var string|null $permissionOption */
+        $permissionOption = $input->getOption('permission');
+        /** @var string|null $componentOption */
+        $componentOption = $input->getOption('component');
+        /** @var string|null $actionOption */
+        $actionOption = $input->getOption('action');
+
+        if (null !== $administratorOption) {
+            if (null === $this->administratorDiagnostic) {
+                $io->error('Administrator diagnostics are not configured for this command.');
+
+                return Command::FAILURE;
+            }
+
+            return $this->administratorDiagnostic->describe(
+                $io,
+                $administratorOption,
+                $route,
+                $permissionOption,
+                $componentOption,
+                $actionOption,
+                null !== $input->getOption('subject') || true === $input->getOption('strict'),
+            );
+        }
+
+        if (null !== $permissionOption || null !== $componentOption || null !== $actionOption) {
+            $io->error('Options --permission, --component, and --action require --administrator.');
+
+            return Command::FAILURE;
+        }
 
         if (null !== $route) {
             return $this->describeRoute($io, $route);

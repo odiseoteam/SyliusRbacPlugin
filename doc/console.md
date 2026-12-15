@@ -41,6 +41,7 @@ whoever runs the shop.
 
 ```bash
 bin/console odiseo:rbac:debug [route] [--subject=...] [--strict]
+bin/console odiseo:rbac:debug --administrator=<username-or-email> [route | --permission=<id> | --component=<name> [--action=<name>]]
 ```
 
 ### The whole vocabulary
@@ -111,6 +112,35 @@ $ bin/console odiseo:rbac:debug not_a_route
 
 A route that doesn't exist gets reported as such, instead of "nobody checks it". Otherwise a typo
 would look like an invitation to declare a permission for a route that isn't even real.
+
+### Diagnosing an administrator
+
+Pass `--administrator=<username-or-email>` to inspect one administrator's assigned roles and RBAC
+decisions without modifying anything. Lookup follows the same username-before-email convention as
+`odiseo:rbac:grant`.
+
+```bash
+# Summary of assigned roles and effective permission patterns
+bin/console odiseo:rbac:debug --administrator=sylius@example.com
+
+# Check a route, permission identifier, or live component (action defaults to "get")
+bin/console odiseo:rbac:debug --administrator=alice sylius_admin_product_update
+bin/console odiseo:rbac:debug --administrator=alice --permission=sylius.product.update
+bin/console odiseo:rbac:debug --administrator=alice --component=sylius_admin:taxon:tree --action=moveUp
+```
+
+This CLI diagnostic evaluates the RBAC permission and assigned roles. A full HTTP access decision
+can also depend on authentication, account status and the request.
+
+- When a custom `ScopeResolverInterface` is configured and a role matches, the command reports
+  **context needed** instead of calling the resolver without a runtime subject.
+- Excluded routes/components, unmapped routes/components, and shared routes
+  (`sylius_admin_live_component`, `sylius_admin_entity_autocomplete`) are reported explicitly and
+  never shown as RBAC grants.
+- A batch or a custom live component resolver needs request context. Inspect individual named
+  actions for components that use the built-in resolver.
+- A diagnosed denial exits with status `0`. Malformed options, invalid permission identifiers,
+  unknown routes and unknown administrators exit non-zero.
 
 ### The coverage check
 
