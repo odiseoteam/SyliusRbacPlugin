@@ -14,7 +14,7 @@
         "symfony/yaml": "^6.4 || ^7.0"
     },
     "require-dev": {
-        "behat/behat": "^3.16",
+        "behat/behat": "^3.16 || ^4.0",
         "dbrekelmans/bdi": "^1.4",
         "deptrac/deptrac": "^3.0",
         "dmore/behat-chrome-extension": "^1.4",
