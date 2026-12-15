@@ -227,7 +227,34 @@ final class AdministratorPermissionDiagnosticTest extends TestCase
         yield 'derived admin permission' => ['/service/backoffice/products', null, false, 'sylius.product.index'];
         yield 'explicit declaration wins' => ['/service/backoffice/products', 'sylius.product.show', false, 'sylius.product.show'];
         yield 'exclusion wins' => ['/service/backoffice/products', 'sylius.product.show', true, 'none (excluded route)'];
-        yield 'shop API is outside the scope' => ['/service/shop/products', null, false, 'none (unmapped route)'];
+        yield 'shop API is outside the scope' => ['/service/shop/products', 'sylius.product.show', false, 'none (outside admin listener scope)'];
+    }
+
+    #[DataProvider('controllerRouteCases')]
+    public function testItDistinguishesListenerAndControllerChecks(string $path, ?string $declaration, bool $excluded, string $expected): void
+    {
+        $route = 'app_resource';
+        $tester = $this->runCommand(
+            ['--administrator' => 'alice', 'route' => $route],
+            declaredPermissions: null === $declaration ? [] : [$route => $declaration],
+            excludedRoutes: $excluded ? [$route] : [],
+            administratorsByUsername: ['alice' => $this->createAdministrator([$this->createRole('catalog', ['sylius.product.*'])])],
+            extraRoutes: [$route => new Route($path, ['_sylius' => ['permission' => true]])],
+        );
+
+        $output = $tester->getDisplay();
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+        self::assertStringContainsString($expected, $output);
+        self::assertStringNotContainsString('RBAC decision: granted', $output);
+    }
+
+    /** @return iterable<string, array{string, ?string, bool, string}> */
+    public static function controllerRouteCases(): iterable
+    {
+        yield 'excluded' => ['/backoffice/products', null, true, 'excluded from the admin listeners'];
+        yield 'declared' => ['/backoffice/products', 'sylius.product.show', false, 'Route declaration decision: granted'];
+        yield 'unresolved' => ['/backoffice/products', null, false, 'The controller permission could not be resolved'];
+        yield 'shop' => ['/shop/products', 'sylius.product.show', false, 'outside admin listener scope'];
     }
 
     public function testItHandlesExcludedUnmappedAndSharedRoutesWithoutFalselyReportingGranted(): void
@@ -442,7 +469,7 @@ final class AdministratorPermissionDiagnosticTest extends TestCase
         $collection = new RouteCollection();
 
         foreach ($existingRoutes as $name) {
-            $collection->add($name, new Route('/fake'));
+            $collection->add($name, new Route('/backoffice/fake'));
         }
 
         foreach ($extraRoutes as $name => $route) {

@@ -215,42 +215,67 @@ final readonly class AdministratorPermissionDiagnostic
 
         $io->text(sprintf('Target: route "%s"', OutputFormatter::escape($route)));
 
-        if ($this->routeMap->isExcluded($route)) {
-            $io->text('Resolved permission: none (excluded route)');
-            $io->note('Route is listed under "excluded_routes" (open by design; no RBAC permission check applies). Not reported as an RBAC grant.');
+        $isAdminApi = $this->isAdminApiPath($definition->getPath());
+        $isHtmlAdmin = str_starts_with($definition->getPath(), '/' . $this->adminPathName);
+
+        if (!$isAdminApi && !$isHtmlAdmin) {
+            $io->text('Resolved permission: none (outside admin listener scope)');
+            $io->note('The admin route listeners do not enforce permissions here. Controller checks may still apply.');
 
             return Command::SUCCESS;
         }
 
-        if (LiveComponentPermissionResolverInterface::ROUTE === $route) {
+        if ($this->routeMap->isExcluded($route)) {
+            $io->text('Resolved permission: none (excluded route)');
+            $io->note('This route is excluded from the admin listeners. Controller permission checks may still apply.');
+
+            return Command::SUCCESS;
+        }
+
+        if ($isHtmlAdmin && LiveComponentPermissionResolverInterface::ROUTE === $route) {
             $io->text('Resolved permission: lookup context required (shared live component route)');
             $io->warning('This route is shared by all live components. Re-run with --component=<name> (and optional --action=<name>) to diagnose a specific component.');
 
             return Command::SUCCESS;
         }
 
-        if (EntityAutocompletePermissionResolverInterface::ROUTE === $route) {
+        if ($isHtmlAdmin && EntityAutocompletePermissionResolverInterface::ROUTE === $route) {
             $io->text('Resolved permission: lookup context required (shared entity autocomplete route)');
             $io->warning('This route is shared by entity autocomplete fields and requires request/alias lookup context that cannot be resolved from the route name alone.');
 
             return Command::SUCCESS;
         }
 
-        $permission = $this->resolveRoutePermission($route, $definition);
+        $permission = $this->resolveRoutePermission($route, $definition, $isAdminApi);
+        $options = $definition->getDefault('_sylius');
+        $controllerChecksPermission = is_array($options) && false !== ($options['permission'] ?? false);
 
         if (null === $permission) {
             $io->text('Resolved permission: none (unmapped route)');
-            $io->warning('No RBAC permission is mapped for this route. It is not granted by RBAC (unprotected admin routes are denied by default when deny_unprotected_admin_routes is enabled).');
+            $io->warning($controllerChecksPermission
+                ? 'The controller permission could not be resolved from route metadata. Controller checks may still apply.'
+                : 'No permission could be resolved from the admin route metadata.');
 
             return Command::SUCCESS;
+        }
+
+        if ($controllerChecksPermission && isset($this->declaredRoutePermissions[$route])) {
+            $io->note('The result covers the route declaration only. The controller permission was not evaluated.');
+
+            return $this->evaluatePermissionString($io, $administrator, $permission, 'Route declaration decision');
         }
 
         return $this->evaluatePermissionString($io, $administrator, $permission);
     }
 
-    private function resolveRoutePermission(string $name, Route $route): ?string
+    private function isAdminApiPath(string $path): bool
     {
-        if (!str_starts_with($route->getPath(), rtrim($this->apiRoutePrefix, '/') . '/' . $this->adminPathName . '/')) {
+        return str_starts_with($path, rtrim($this->apiRoutePrefix, '/') . '/' . $this->adminPathName . '/');
+    }
+
+    private function resolveRoutePermission(string $name, Route $route, bool $isAdminApi): ?string
+    {
+        if (!$isAdminApi) {
             return $this->routeMap->permissionFor($name);
         }
 
@@ -303,6 +328,7 @@ final readonly class AdministratorPermissionDiagnostic
         SymfonyStyle $io,
         AdministrationRoleAwareInterface $administrator,
         string $permission,
+        string $decisionLabel = 'RBAC decision',
     ): int {
         try {
             $identifier = PermissionIdentifier::fromString($permission);
@@ -344,18 +370,18 @@ final readonly class AdministratorPermissionDiagnostic
         }
 
         if (!$allowedByRole) {
-            $io->warning('RBAC decision: denied (the effective permission provider does not grant this permission).');
+            $io->warning($decisionLabel . ': denied (the effective permission provider does not grant this permission).');
 
             return Command::SUCCESS;
         }
 
         if ($this->hasCustomScopeResolver()) {
-            $io->warning('RBAC decision: context needed (a matching role grants this permission, but a custom scope resolver is configured and requires runtime subject context; the resolver was not called).');
+            $io->warning($decisionLabel . ': context needed (a matching role grants this permission, but a custom scope resolver is configured and requires runtime subject context; the resolver was not called).');
 
             return Command::SUCCESS;
         }
 
-        $io->success('RBAC decision: granted.');
+        $io->success($decisionLabel . ': granted.');
 
         return Command::SUCCESS;
     }
